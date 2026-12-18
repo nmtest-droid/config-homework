@@ -1,42 +1,73 @@
 """Compile-time expression evaluation."""
-import math
+
+
+def _evaluate_number(node, constants):
+    return node[1]
+
+
+def _evaluate_variable(node, constants):
+    name = node[1]
+    if name not in constants:
+        raise ValueError(f"Неизвестная константа: {name}")
+    value = constants[name]
+    if not isinstance(value, (int, float)):
+        raise ValueError(f"Константа {name} не является числом")
+    return value
+
+
+def _evaluate_max(node, constants):
+    return max(evaluate(item, constants) for item in node[1])
+
+
+def _divide(left, right):
+    if right == 0:
+        raise ValueError("Деление на ноль")
+    return left / right
+
+
+_BINARY_OPERATIONS = {
+    "add": lambda left, right: left + right,
+    "subtract": lambda left, right: left - right,
+    "multiply": lambda left, right: left * right,
+    "divide": _divide,
+}
+
+_NODE_EVALUATORS = {
+    "number": _evaluate_number,
+    "variable": _evaluate_variable,
+    "max": _evaluate_max,
+}
+
+
+def _evaluate_binary(node, constants):
+    operation = node[0]
+    function = _BINARY_OPERATIONS.get(operation)
+    if function is None:
+        raise ValueError(f"Неизвестная операция: {operation}")
+    left = evaluate(node[1], constants)
+    right = evaluate(node[2], constants)
+    return function(left, right)
 
 
 def evaluate(node, constants):
     """Evaluate an expression AST using previously declared constants."""
     if not isinstance(node, tuple):
         return node
+    evaluator = _NODE_EVALUATORS.get(node[0])
+    if evaluator is not None:
+        return evaluator(node, constants)
+    return _evaluate_binary(node, constants)
 
-    operation = node[0]
-    if operation == "number":
-        return node[1]
-    if operation == "variable":
-        name = node[1]
-        if name not in constants:
-            raise ValueError(f"Неизвестная константа: {name}")
-        value = constants[name]
-        if isinstance(value, (int, float)):
-            return value
-        raise ValueError(f"Константа {name} не является числом")
 
-    if operation == "max":
-        values = [evaluate(item, constants) for item in node[1]]
-        return max(values)
+def _resolve_list(value, constants):
+    return [resolve_value(item, constants) for item in value]
 
-    left = evaluate(node[1], constants)
-    right = evaluate(node[2], constants)
 
-    if operation == "add":
-        return left + right
-    if operation == "subtract":
-        return left - right
-    if operation == "multiply":
-        return left * right
-    if operation == "divide":
-        if right == 0:
-            raise ValueError("Деление на ноль")
-        return left / right
-    raise ValueError(f"Неизвестная операция: {operation}")
+def _resolve_dict(value, constants):
+    return {
+        key: resolve_value(item, constants)
+        for key, item in value.items()
+    }
 
 
 def resolve_value(value, constants):
@@ -44,12 +75,9 @@ def resolve_value(value, constants):
     if isinstance(value, tuple):
         return evaluate(value, constants)
     if isinstance(value, list):
-        return [resolve_value(item, constants) for item in value]
+        return _resolve_list(value, constants)
     if isinstance(value, dict):
-        return {
-            key: resolve_value(item, constants)
-            for key, item in value.items()
-        }
+        return _resolve_dict(value, constants)
     return value
 
 
